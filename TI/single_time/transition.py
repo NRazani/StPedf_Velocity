@@ -18,6 +18,34 @@ def _normalize_array(x: np.ndarray, eps: float = 1e-10) -> np.ndarray:
     return (x - x.min()) / (x.max() - x.min() + eps)
 
 
+## added function
+def compute_velocity_alignment(
+    spatial_coords: np.ndarray,
+    velocity: np.ndarray,
+    eps: float = 1e-10,
+) -> np.ndarray:
+    """
+    Cosine similarity between each cell's velocity vector and the
+    displacement vector toward every other cell.
+    cos_sim[i, j] = cos-sim(velocity[i], spatial_coords[j] - spatial_coords[i])
+    """
+    displacement = spatial_coords[None, :, :] - spatial_coords[:, None, :]
+    disp_norm = np.linalg.norm(displacement, axis=-1)
+
+    v_norm = np.linalg.norm(velocity, axis=-1, keepdims=True)
+    v_unit = velocity / (v_norm + eps)
+
+    dot = np.einsum('id,ijd->ij', v_unit, displacement)
+    cos_sim = dot / (disp_norm + eps)
+
+    zero_v = (v_norm.flatten() < eps)
+    cos_sim[zero_v, :] = 0.0
+    np.fill_diagonal(cos_sim, 0.0)
+    return cos_sim
+
+
+
+
 def compute_density_and_confidence(
     adata: AnnData,
     spatial_key: str = "spatial",
@@ -317,15 +345,19 @@ def plot_transition_diagnostics(
     plt.tight_layout()
     plt.show()
 
-
+# changes
 def construct_adaptive_transition_matrix(
     adata: AnnData,
     StPedf_key: str = 'StPedf',
     spatial_key: str = 'spatial',
     reg: float = 0.1,
-    base_alpha: float = 0.5,  
-    alpha_range: tuple = (0.3, 0.7), 
-    spot_size: float = 100  
+    base_alpha: float = 0.5,
+    alpha_range: tuple = (0.3, 0.7),
+    spot_size: float = 100,
+    velocity_key: str | None = None,      # NEW
+    confidence_key: str | None = None,    # NEW
+    gamma: float = 0.0,                   # NEW
+    base_weight: float = 1.0,
 ):
     """
     Construct a density-adaptive transition matrix without low-confidence protection.
@@ -358,22 +390,22 @@ def construct_adaptive_transition_matrix(
     fig, axes = plt.subplots(1, 2, figsize=(15, 6))
 
     sc.pl.embedding(
-        adata, 
-        basis=spatial_key, 
-        color='cell_density', 
-        ax=axes[0], 
-        show=False, 
+        adata,
+        basis=spatial_key,
+        color='cell_density',
+        ax=axes[0],
+        show=False,
         title='Cell Density',
         cmap='viridis',
         size=spot_size
     )
 
     sc.pl.embedding(
-        adata, 
-        basis=spatial_key, 
-        color='spatial_weight', 
-        ax=axes[1], 
-        show=False, 
+        adata,
+        basis=spatial_key,
+        color='spatial_weight',
+        ax=axes[1],
+        show=False,
         title='Adaptive Weights',
         cmap='coolwarm',
         size=spot_size,
@@ -388,6 +420,21 @@ def construct_adaptive_transition_matrix(
     for i in range(len(adata)):
         alpha_i = adaptive_alphas[i]
         M[i] = alpha_i * spatial_dist[i] + (1 - alpha_i) * StPedf_dist[i]
+
+    M = base_weight * M
+
+    # --- NEW block ---
+    if velocity_key is not None and velocity_key in adata.obsm:
+        velocity = np.asarray(adata.obsm[velocity_key], dtype=float)
+        cos_sim = compute_velocity_alignment(spatial_coords, velocity)
+        confidence = (
+            np.asarray(adata.obs[confidence_key], dtype=float)
+            if confidence_key is not None and confidence_key in adata.obs
+            else np.ones(adata.n_obs)
+        )
+        M = M - gamma * confidence[:, None] * cos_sim
+        M = M - M.min()  # numerical stability shift, doesn't change the Sinkhorn-normalized plan
+    # --- end new block ---
 
     a = b = np.ones(M.shape[0]) / M.shape[0]
     Gs = ot.sinkhorn(a, b, M, reg=reg)

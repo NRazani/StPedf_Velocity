@@ -1,0 +1,43 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Large datasets
+*.h5ad
+*.h5
+*.hdf5
+*.loom
+*.mtx
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# Generated results
+results/
+outputs/
+logs/
+
+# Secrets
+.env
+.env.*
+
+# IDE
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Datasets - do not upload to GitHub
+data/
+Simulated_dataset/

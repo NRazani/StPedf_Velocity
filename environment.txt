@@ -27,7 +27,7 @@ gseapy==1.1.9
 plotly==6.1.0
 tqdm==4.65.0
 pillow==11.2.1
-scikit-image==0.25.2
+scikit-image==0.24.0
 h5py==3.13.0
 
 # Documentation generation (optional, does not affect core functionality)

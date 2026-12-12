@@ -33,5 +33,6 @@ __version__ = '0.1.1'
 from .transition import (
     compute_density_and_confidence,
     construct_protected_adaptive_transition_matrix,
-    plot_transition_diagnostics,construct_adaptive_transition_matrix
+    plot_transition_diagnostics,construct_adaptive_transition_matrix,
+    compute_velocity_alignment,
 )
